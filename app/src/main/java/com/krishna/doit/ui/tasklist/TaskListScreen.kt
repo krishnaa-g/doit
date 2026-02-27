@@ -16,20 +16,29 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SearchBar
+import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
@@ -57,31 +66,84 @@ fun TaskListScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var completedExpanded by rememberSaveable { mutableStateOf(true) }
+    var showSortMenu by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     val reorderState = rememberReorderableState(
         listState = listState,
         itemCount = state.activeTasks.size,
-        onMove = { from, to ->
-            viewModel.moveTask(from, to)
-        },
-        onDragEnd = {
-            viewModel.persistSortOrders()
-        },
+        onMove = { from, to -> viewModel.moveTask(from, to) },
+        onDragEnd = { viewModel.persistSortOrders() },
     )
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = {
-                    Text(
-                        text = "DoIt",
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
-                scrollBehavior = scrollBehavior,
-            )
+            if (state.isSearchActive) {
+                SearchBar(
+                    inputField = {
+                        SearchBarDefaults.InputField(
+                            query = state.searchQuery,
+                            onQueryChange = viewModel::onSearchQueryChange,
+                            onSearch = {},
+                            expanded = false,
+                            onExpandedChange = {},
+                            placeholder = { Text("Search tasks...") },
+                            leadingIcon = {
+                                Icon(Icons.Default.Search, contentDescription = null)
+                            },
+                            trailingIcon = {
+                                IconButton(onClick = { viewModel.onSearchActiveChange(false) }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Close search")
+                                }
+                            },
+                        )
+                    },
+                    expanded = false,
+                    onExpandedChange = {},
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    content = {},
+                )
+            } else {
+                LargeTopAppBar(
+                    title = {
+                        Text(text = "DoIt", fontWeight = FontWeight.Bold)
+                    },
+                    actions = {
+                        IconButton(onClick = { viewModel.onSearchActiveChange(true) }) {
+                            Icon(Icons.Default.Search, contentDescription = "Search")
+                        }
+                        Box {
+                            IconButton(onClick = { showSortMenu = true }) {
+                                Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort")
+                            }
+                            DropdownMenu(
+                                expanded = showSortMenu,
+                                onDismissRequest = { showSortMenu = false },
+                            ) {
+                                SortOption.entries.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = { Text(option.label) },
+                                        onClick = {
+                                            viewModel.onSortOptionChange(option)
+                                            showSortMenu = false
+                                        },
+                                        leadingIcon = {
+                                            RadioButton(
+                                                selected = state.sortOption == option,
+                                                onClick = null,
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    scrollBehavior = scrollBehavior,
+                )
+            }
         },
         floatingActionButton = {
             FloatingActionButton(onClick = onAddTask) {
@@ -91,8 +153,21 @@ fun TaskListScreen(
     ) { innerPadding ->
         val isEmpty = state.activeTasks.isEmpty() && state.completedTasks.isEmpty()
 
-        if (isEmpty) {
+        if (isEmpty && state.searchQuery.isBlank()) {
             EmptyState(modifier = Modifier.padding(innerPadding))
+        } else if (isEmpty && state.searchQuery.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "No tasks match \"${state.searchQuery}\"",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         } else {
             LazyColumn(
                 state = listState,
